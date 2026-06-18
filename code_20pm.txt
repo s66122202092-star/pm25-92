@@ -1,0 +1,1358 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PM2.5 Thailand Dashboard</title>
+    
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+   
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            min-height: 100vh;
+            color: #fff;
+        }
+        
+        .header {
+            background: rgba(255,255,255,0.1);
+            backdrop-filter: blur(10px);
+            padding: 1rem 2rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+        }
+        
+        .header h1 {
+            font-size: 1.5rem;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .header h1::before {
+            content: '🌬️';
+        }
+        
+        .nav-tabs {
+            display: flex;
+            gap: 10px;
+        }
+        
+        .nav-tab {
+            padding: 10px 20px;
+            background: rgba(255,255,255,0.1);
+            border: none;
+            border-radius: 25px;
+            color: #fff;
+            cursor: pointer;
+            transition: all 0.3s;
+            font-size: 0.9rem;
+        }
+        
+        .nav-tab:hover, .nav-tab.active {
+            background: #4CAF50;
+            transform: translateY(-2px);
+        }
+        
+        .search-box {
+            display: flex;
+            gap: 10px;
+        }
+        
+        .search-box input {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 25px;
+            background: rgba(255,255,255,0.15);
+            color: #fff;
+            width: 250px;
+            outline: none;
+        }
+        
+        .search-box input::placeholder {
+            color: rgba(255,255,255,0.6);
+        }
+        
+        .search-box button {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 25px;
+            background: #4CAF50;
+            color: #fff;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        
+        .search-box button:hover {
+            background: #45a049;
+        }
+        
+        .main-content {
+            padding: 2rem;
+        }
+        
+        .tab-content {
+            display: none;
+        }
+        
+        .tab-content.active {
+            display: block;
+        }
+        
+        /* Dashboard Styles */
+        .dashboard-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 1.5rem;
+            margin-bottom: 2rem;
+        }
+        
+        .stat-card {
+            background: rgba(255,255,255,0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 1.5rem;
+            border: 1px solid rgba(255,255,255,0.1);
+            transition: transform 0.3s;
+        }
+        
+        .stat-card:hover {
+            transform: translateY(-5px);
+        }
+        
+        .stat-card h3 {
+            font-size: 0.9rem;
+            color: rgba(255,255,255,0.7);
+            margin-bottom: 10px;
+        }
+        
+        .stat-card .value {
+            font-size: 2.5rem;
+            font-weight: bold;
+        }
+        
+        .stat-card .unit {
+            font-size: 0.8rem;
+            color: rgba(255,255,255,0.6);
+        }
+        
+        .stat-card.excellent .value { color: #4CAF50; }
+        .stat-card.good .value { color: #8BC34A; }
+        .stat-card.moderate .value { color: #FFC107; }
+        .stat-card.unhealthy .value { color: #FF9800; }
+        .stat-card.dangerous .value { color: #F44336; }
+        
+        .aqi-indicator {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-top: 10px;
+        }
+        
+        .aqi-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+        }
+        
+        .aqi-dot.excellent { background: #4CAF50; }
+        .aqi-dot.good { background: #8BC34A; }
+        .aqi-dot.moderate { background: #FFC107; }
+        .aqi-dot.unhealthy { background: #FF9800; }
+        .aqi-dot.dangerous { background: #F44336; }
+        
+        /* Province Table */
+        .province-table-container {
+            background: rgba(255,255,255,0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 1.5rem;
+            border: 1px solid rgba(255,255,255,0.1);
+            margin-top: 2rem;
+            max-height: 500px;
+            overflow-y: auto;
+        }
+        
+        .province-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        
+        .province-table th,
+        .province-table td {
+            padding: 12px 15px;
+            text-align: left;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+        }
+        
+        .province-table th {
+            background: rgba(255,255,255,0.05);
+            position: sticky;
+            top: 0;
+        }
+        
+        .province-table tr:hover {
+            background: rgba(255,255,255,0.05);
+        }
+        
+        .pm-badge {
+            padding: 5px 15px;
+            border-radius: 20px;
+            font-weight: bold;
+            font-size: 0.85rem;
+        }
+        
+        .pm-badge.excellent { background: rgba(76, 175, 80, 0.3); color: #4CAF50; }
+        .pm-badge.good { background: rgba(139, 195, 74, 0.3); color: #8BC34A; }
+        .pm-badge.moderate { background: rgba(255, 193, 7, 0.3); color: #FFC107; }
+        .pm-badge.unhealthy { background: rgba(255, 152, 0, 0.3); color: #FF9800; }
+        .pm-badge.dangerous { background: rgba(244, 67, 54, 0.3); color: #F44336; }
+        
+        /* Map Styles */
+        #map {
+            height: 600px;
+            border-radius: 20px;
+            overflow: hidden;
+        }
+        
+        .map-legend {
+            background: rgba(255,255,255,0.95);
+            padding: 15px;
+            border-radius: 10px;
+            color: #333;
+        }
+        
+        .map-legend h4 {
+            margin-bottom: 10px;
+            font-size: 0.9rem;
+        }
+        
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin: 5px 0;
+            font-size: 0.8rem;
+        }
+        
+        .legend-color {
+            width: 20px;
+            height: 20px;
+            border-radius: 4px;
+        }
+        
+        /* Chart Styles */
+        .chart-container {
+            background: rgba(255,255,255,0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 1.5rem;
+            border: 1px solid rgba(255,255,255,0.1);
+            margin-bottom: 1.5rem;
+        }
+        
+        .chart-container h3 {
+            margin-bottom: 1rem;
+            font-size: 1.1rem;
+        }
+        
+        .charts-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(500px, 1fr));
+            gap: 1.5rem;
+        }
+        
+        /* Search Results */
+        .search-result {
+            background: rgba(255,255,255,0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 2rem;
+            border: 1px solid rgba(255,255,255,0.1);
+            text-align: center;
+        }
+        
+        .search-result h2 {
+            font-size: 2rem;
+            margin-bottom: 1rem;
+        }
+        
+        .search-result .big-value {
+            font-size: 5rem;
+            font-weight: bold;
+            margin: 1rem 0;
+        }
+        
+        .search-result .status {
+            font-size: 1.5rem;
+            padding: 10px 30px;
+            border-radius: 30px;
+            display: inline-block;
+            margin-top: 1rem;
+        }
+        
+        .health-advice {
+            margin-top: 2rem;
+            text-align: left;
+            background: rgba(255,255,255,0.05);
+            padding: 1.5rem;
+            border-radius: 15px;
+        }
+        
+        .health-advice h4 {
+            margin-bottom: 1rem;
+            color: #FFC107;
+        }
+        
+        .health-advice ul {
+            list-style: none;
+        }
+        
+        .health-advice li {
+            padding: 8px 0;
+            padding-left: 25px;
+            position: relative;
+        }
+        
+        .health-advice li::before {
+            content: '✓';
+            position: absolute;
+            left: 0;
+            color: #4CAF50;
+        }
+        
+        /* Loading */
+        .loading {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 200px;
+        }
+        
+        .spinner {
+            width: 50px;
+            height: 50px;
+            border: 4px solid rgba(255,255,255,0.3);
+            border-top-color: #4CAF50;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+        
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        
+        /* Responsive */
+        @media (max-width: 768px) {
+            .header {
+                flex-direction: column;
+                gap: 1rem;
+            }
+            
+            .search-box input {
+                width: 200px;
+            }
+            
+            .charts-grid {
+                grid-template-columns: 1fr;
+            }
+            
+            #map {
+                height: 400px;
+            }
+        }
+        
+        /* Update Time */
+        .update-time {
+            text-align: right;
+            color: rgba(255,255,255,0.6);
+            font-size: 0.85rem;
+            margin-bottom: 1rem;
+        }
+        
+        /* Top 10 Ranking */
+        .ranking-list {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        
+        .ranking-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 12px 15px;
+            background: rgba(255,255,255,0.05);
+            border-radius: 10px;
+        }
+        
+        .ranking-item .rank {
+            width: 30px;
+            height: 30px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 0.85rem;
+        }
+        
+        .ranking-item .rank.top-3 {
+            background: #F44336;
+        }
+        
+        .ranking-item .province-name {
+            flex: 1;
+            margin-left: 15px;
+        }
+    </style>
+</head>
+<body>
+    <header class="header">
+        <h1>PM2.5 Thailand Dashboard</h1>
+        <nav class="nav-tabs">
+            <button class="nav-tab active" onclick="showTab('dashboard', this)">📊 Dashboard</button>
+            <button class="nav-tab" onclick="showTab('map', this)">🗺️ Map</button>
+            <button class="nav-tab" onclick="showTab('chart', this)">📈 Chart</button>
+        </nav>
+        <div class="search-box">
+            <input type="text" id="searchInput" placeholder="🔍 ค้นหาจังหวัด..." onkeypress="handleSearch(event)">
+            <button onclick="searchProvince()">ค้นหา</button>
+        </div>
+    </header>
+    
+    <main class="main-content">
+        <!-- Dashboard Tab -->
+        <div id="dashboard" class="tab-content active">
+            <div class="update-time">
+                อัปเดตล่าสุด: <span id="updateTime"></span>
+            </div>
+            
+            <div class="dashboard-grid">
+                <div class="stat-card" id="avgCard">
+                    <h3>📊 ค่าเฉลี่ยทั้งประเทศ</h3>
+                    <div class="value" id="avgPM">--</div>
+                    <div class="unit">µg/m³</div>
+                    <div class="aqi-indicator">
+                        <div class="aqi-dot" id="avgDot"></div>
+                        <span id="avgStatus">กำลังโหลด...</span>
+                    </div>
+                </div>
+                
+                <div class="stat-card dangerous" id="maxCard">
+                    <h3>🔴 ค่าสูงสุด</h3>
+                    <div class="value" id="maxPM">--</div>
+                    <div class="unit">µg/m³ - <span id="maxProvince">--</span></div>
+                </div>
+                
+                <div class="stat-card excellent" id="minCard">
+                    <h3>🟢 ค่าต่ำสุด</h3>
+                    <div class="value" id="minPM">--</div>
+                    <div class="unit">µg/m³ - <span id="minProvince">--</span></div>
+                </div>
+                
+                <div class="stat-card">
+                    <h3>📍 จำนวนจังหวัดที่เกินมาตรฐาน</h3>
+                    <div class="value dangerous" id="overStandard">--</div>
+                    <div class="unit">จังหวัด (มาตรฐาน: 37.5 µg/m³)</div>
+                </div>
+            </div>
+            
+            <!-- AQI Distribution -->
+            <div class="dashboard-grid">
+                <div class="stat-card">
+                    <h3>🟦 ดีมาก (0-15)</h3>
+                    <div class="value excellent" id="countExcellent">--</div>
+                    <div class="unit">จังหวัด</div>
+                </div>
+                <div class="stat-card">
+                    <h3>🟩 ดี (16-25)</h3>
+                    <div class="value good" id="countGood">--</div>
+                    <div class="unit">จังหวัด</div>
+                </div>
+                <div class="stat-card">
+                    <h3>🟨 ปานกลาง (26-37)</h3>
+                    <div class="value moderate" id="countModerate">--</div>
+                    <div class="unit">จังหวัด</div>
+                </div>
+                <div class="stat-card">
+                    <h3>🟧 เริ่มมีผลกระทบ (38-75)</h3>
+                    <div class="value unhealthy" id="countUnhealthy">--</div>
+                    <div class="unit">จังหวัด</div>
+                </div>
+                <div class="stat-card">
+                    <h3>🟥 มีผลกระทบ (>75)</h3>
+                    <div class="value dangerous" id="countDangerous">--</div>
+                    <div class="unit">จังหวัด</div>
+                </div>
+            </div>
+            
+            <!-- Top 10 Worst -->
+            <div class="dashboard-grid">
+                <div class="stat-card">
+                    <h3>🔥 10 จังหวัดค่า PM2.5 สูงสุด</h3>
+                    <div class="ranking-list" id="topWorst"></div>
+                </div>
+                <div class="stat-card">
+                    <h3>🌿 10 จังหวัดค่า PM2.5 ต่ำสุด</h3>
+                    <div class="ranking-list" id="topBest"></div>
+                </div>
+            </div>
+            
+            <!-- Province Table -->
+            <div class="province-table-container">
+                <h3 style="margin-bottom: 1rem;">📋 ข้อมูล PM2.5 รายจังหวัด</h3>
+                <table class="province-table">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>จังหวัด</th>
+                            <th>PM2.5 (µg/m³)</th>
+                            <th>สถานะ</th>
+                            <th>เขตสุขภาพ</th>
+                        </tr>
+                    </thead>
+                    <tbody id="provinceTableBody">
+                        <tr>
+                            <td colspan="5" class="loading"><div class="spinner"></div></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        
+        <!-- Map Tab -->
+        <div id="map-tab" class="tab-content">
+            <div class="update-time">
+                อัปเดตล่าสุด: <span id="mapUpdateTime"></span>
+            </div>
+            <div id="map"></div>
+        </div>
+        
+        <!-- Chart Tab -->
+       <!-- Chart Tab -->
+<div id="chart-tab" class="tab-content">
+
+    <div class="charts-grid">
+
+        <div class="chart-container">
+            <h3>📊 การกระจายค่า PM2.5 ตามระดับคุณภาพอากาศ</h3>
+            <canvas id="pieChart"></canvas>
+        </div>
+
+        <div class="chart-container">
+            <h3>📈 ค่า PM2.5 รายเขตสุขภาพ</h3>
+            <canvas id="barChart"></canvas>
+        </div>
+
+    </div>
+
+    <div class="chart-container">
+        <h3>📉 Top 20 จังหวัดที่มีค่า PM2.5 สูงสุด</h3>
+        <canvas id="horizontalBarChart"></canvas>
+    </div>
+
+    <div class="charts-grid">
+
+        <div class="chart-container">
+            <h3>📈 แนวโน้มค่า PM2.5 รายจังหวัด</h3>
+            <canvas id="lineChart"></canvas>
+        </div>
+
+        <div class="chart-container">
+            <h3>🌍 เปรียบเทียบ PM2.5 รายภาค</h3>
+            <canvas id="radarChart"></canvas>
+        </div>
+
+    </div>
+
+</div>
+</div>
+        <!-- Search Result -->
+        <div id="searchResult" class="tab-content"></div>
+    </main>
+    
+    <script>
+        // ข้อมูลจำลองจากระบบรายงาน PM2.5 กระทรวงสาธารณสุข
+        // ในการใช้งานจริง ควรเรียกจาก API เช่น GISTDA หรือ Air4Thai
+        const provinceData = [
+            { name: "แม่ฮ่องสอน", pm25: 149.0, region: 1 },
+            { name: "นครพนม", pm25: 146.6, region: 8 },
+            { name: "บึงกาฬ", pm25: 146.2, region: 8 },
+            { name: "น่าน", pm25: 130.5, region: 1 },
+            { name: "พิษณุโลก", pm25: 108.7, region: 2 },
+            { name: "เชียงราย", pm25: 106.2, region: 1 },
+            { name: "เชียงใหม่", pm25: 104.7, region: 1 },
+            { name: "พะเยา", pm25: 92.2, region: 1 },
+            { name: "ลำพูน", pm25: 92.2, region: 1 },
+            { name: "พิจิตร", pm25: 78.7, region: 3 },
+            { name: "แพร่", pm25: 72.9, region: 1 },
+            { name: "ลำปาง", pm25: 70.1, region: 1 },
+            { name: "สกลนคร", pm25: 69.7, region: 8 },
+            { name: "ร้อยเอ็ด", pm25: 66.4, region: 7 },
+            { name: "ขอนแก่น", pm25: 66.2, region: 7 },
+            { name: "กำแพงเพชร", pm25: 64.5, region: 3 },
+            { name: "กาฬสินธุ์", pm25: 61.7, region: 7 },
+            { name: "อุดรธานี", pm25: 61.2, region: 8 },
+            { name: "สุพรรณบุรี", pm25: 60.6, region: 5 },
+            { name: "นครสวรรค์", pm25: 60.0, region: 3 },
+            { name: "ชัยนาท", pm25: 59.6, region: 4 },
+            { name: "อุทัยธานี", pm25: 58.2, region: 3 },
+            { name: "อุตรดิตถ์", pm25: 58.2, region: 2 },
+            { name: "เลย", pm25: 55.7, region: 8 },
+            { name: "ชัยภูมิ", pm25: 55.1, region: 9 },
+            { name: "หนองบัวลำภู", pm25: 54.3, region: 8 },
+            { name: "สมุทรสงคราม", pm25: 54.2, region: 5 },
+            { name: "มหาสารคาม", pm25: 51.6, region: 7 },
+            { name: "สิงห์บุรี", pm25: 50.6, region: 4 },
+            { name: "อุบลราชธานี", pm25: 49.7, region: 10 },
+            { name: "หนองคาย", pm25: 48.9, region: 8 },
+            { name: "สุโขทัย", pm25: 48.8, region: 2 },
+            { name: "เพชรบูรณ์", pm25: 46.0, region: 2 },
+            { name: "ลพบุรี", pm25: 45.3, region: 4 },
+            { name: "อ่างทอง", pm25: 44.2, region: 4 },
+            { name: "มุกดาหาร", pm25: 42.6, region: 10 },
+            { name: "อำนาจเจริญ", pm25: 39.4, region: 10 },
+            { name: "ตาก", pm25: 38.6, region: 2 },
+            { name: "ยโสธร", pm25: 36.9, region: 10 },
+            { name: "สระบุรี", pm25: 35.2, region: 4 },
+            { name: "นครราชสีมา", pm25: 34.6, region: 9 },
+            { name: "พระนครศรีอยุธยา", pm25: 34.3, region: 4 },
+            { name: "ราชบุรี", pm25: 32.5, region: 5 },
+            { name: "ปทุมธานี", pm25: 32.2, region: 4 },
+            { name: "ปราจีนบุรี", pm25: 31.8, region: 6 },
+            { name: "บุรีรัมย์", pm25: 31.1, region: 9 },
+            { name: "ศรีสะเกษ", pm25: 29.6, region: 10 },
+            { name: "สมุทรสาคร", pm25: 29.4, region: 5 },
+            { name: "นนทบุรี", pm25: 29.4, region: 4 },
+            { name: "เพชรบุรี", pm25: 29.0, region: 5 },
+            { name: "นครนายก", pm25: 28.8, region: 4 },
+            { name: "สุรินทร์", pm25: 27.7, region: 9 },
+            { name: "กรุงเทพมหานคร", pm25: 27.2, region: 13 },
+            { name: "สมุทรปราการ", pm25: 26.6, region: 6 },
+            { name: "กาญจนบุรี", pm25: 26.0, region: 5 },
+            { name: "ฉะเชิงเทรา", pm25: 24.8, region: 6 },
+            { name: "ระยอง", pm25: 23.8, region: 6 },
+            { name: "ชลบุรี", pm25: 22.0, region: 6 },
+            { name: "สระแก้ว", pm25: 21.6, region: 6 },
+            { name: "นครปฐม", pm25: 21.5, region: 5 },
+            { name: "ตราด", pm25: 21.5, region: 6 },
+            { name: "สงขลา", pm25: 20.1, region: 12 },
+            { name: "ปัตตานี", pm25: 16.9, region: 12 },
+            { name: "จันทบุรี", pm25: 16.6, region: 6 },
+            { name: "พังงา", pm25: 15.8, region: 11 },
+            { name: "ชุมพร", pm25: 15.8, region: 11 },
+            { name: "สตูล", pm25: 15.1, region: 12 },
+            { name: "กระบี่", pm25: 14.8, region: 11 },
+            { name: "นราธิวาส", pm25: 14.8, region: 12 },
+            { name: "สุราษฎร์ธานี", pm25: 14.7, region: 11 },
+            { name: "พัทลุง", pm25: 14.7, region: 12 },
+            { name: "นครศรีธรรมราช", pm25: 14.6, region: 11 },
+            { name: "ภูเก็ต", pm25: 14.6, region: 11 },
+            { name: "ตรัง", pm25: 14.4, region: 12 },
+            { name: "ยะลา", pm25: 14.3, region: 12 },
+            { name: "ระนอง", pm25: 9.6, region: 11 }
+        ];
+        
+        // Province coordinates for map
+        const provinceCoords = {
+            "กรุงเทพมหานคร": [13.7563, 100.5018],
+            "เชียงใหม่": [18.7883, 98.9853],
+            "เชียงราย": [19.9105, 99.8406],
+            "แม่ฮ่องสอน": [19.3020, 97.9654],
+            "น่าน": [18.7756, 100.7730],
+            "พะเยา": [19.1664, 99.9019],
+            "แพร่": [18.1445, 100.1403],
+            "ลำปาง": [18.2888, 99.4906],
+            "ลำพูน": [18.5744, 99.0087],
+            "พิษณุโลก": [16.8211, 100.2659],
+            "สุโขทัย": [17.0076, 99.8237],
+            "อุตรดิตถ์": [17.6200, 100.0993],
+            "ตาก": [16.8840, 99.1259],
+            "เพชรบูรณ์": [16.4186, 101.1551],
+            "นครสวรรค์": [15.7030, 100.1367],
+            "กำแพงเพชร": [16.4827, 99.5226],
+            "พิจิตร": [16.4429, 100.3487],
+            "อุทัยธานี": [15.3835, 100.0245],
+            "ชัยนาท": [15.1851, 100.1251],
+            "ขอนแก่น": [16.4322, 102.8236],
+            "อุดรธานี": [17.4156, 102.7872],
+            "หนองคาย": [17.8783, 102.7420],
+            "เลย": [17.4860, 101.7223],
+            "หนองบัวลำภู": [17.2046, 102.4260],
+            "สกลนคร": [17.1545, 104.1348],
+            "นครพนม": [17.3927, 104.7694],
+            "มุกดาหาร": [16.5453, 104.7235],
+            "บึงกาฬ": [18.3609, 103.6466],
+            "กาฬสินธุ์": [16.4314, 103.5058],
+            "ร้อยเอ็ด": [16.0538, 103.6520],
+            "มหาสารคาม": [16.1851, 103.3028],
+            "นครราชสีมา": [14.9799, 102.0977],
+            "บุรีรัมย์": [14.9930, 103.1029],
+            "สุรินทร์": [14.8820, 103.4939],
+            "ชัยภูมิ": [15.8068, 102.0316],
+            "อุบลราชธานี": [15.2287, 104.8564],
+            "ศรีสะเกษ": [15.1186, 104.3220],
+            "ยโสธร": [15.7944, 104.1450],
+            "อำนาจเจริญ": [15.8656, 104.6258],
+            "ปทุมธานี": [14.0208, 100.5250],
+            "นนทบุรี": [13.8622, 100.5142],
+            "สมุทรปราการ": [13.5990, 100.5998],
+            "พระนครศรีอยุธยา": [14.3692, 100.5877],
+            "สระบุรี": [14.5289, 100.9103],
+            "ลพบุรี": [14.7995, 100.6534],
+            "สิงห์บุรี": [14.8936, 100.3967],
+            "อ่างทอง": [14.5896, 100.4549],
+            "นครนายก": [14.2069, 101.2131],
+            "ปราจีนบุรี": [14.0509, 101.3717],
+            "สระแก้ว": [13.8240, 102.0645],
+            "ฉะเชิงเทรา": [13.6904, 101.0780],
+            "ชลบุรี": [13.3611, 100.9847],
+            "ระยอง": [12.6814, 101.2816],
+            "จันทบุรี": [12.6114, 102.1039],
+            "ตราด": [12.2428, 102.5177],
+            "นครปฐม": [13.8196, 100.0443],
+            "สมุทรสาคร": [13.5475, 100.2747],
+            "สมุทรสงคราม": [13.4094, 100.0023],
+            "ราชบุรี": [13.5283, 99.8134],
+            "กาญจนบุรี": [14.0227, 99.5328],
+            "สุพรรณบุรี": [14.4744, 100.1177],
+            "เพชรบุรี": [13.1119, 99.9398],
+            "ประจวบคีรีขันธ์": [11.8126, 99.7957],
+            "ชุมพร": [10.4930, 99.1800],
+            "ระนอง": [9.9529, 98.6085],
+            "สุราษฎร์ธานี": [9.1382, 99.3217],
+            "พังงา": [8.4514, 98.5266],
+            "ภูเก็ต": [7.8804, 98.3923],
+            "กระบี่": [8.0863, 98.9063],
+            "นครศรีธรรมราช": [8.4324, 99.9631],
+            "พัทลุง": [7.6167, 100.0740],
+            "ตรัง": [7.5563, 99.6114],
+            "สตูล": [6.6238, 100.0673],
+            "สงขลา": [7.1756, 100.6143],
+            "ปัตตานี": [6.8691, 101.2508],
+            "ยะลา": [6.5414, 101.2803],
+            "นราธิวาส": [6.4318, 101.8236]
+        };
+        
+        let map;
+        let markers = [];
+        let pieChart, barChart, horizontalBarChart, lineChart, radarChart;
+        
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            updateDashboard();
+            updateTime();
+        });
+        
+        function updateTime() {
+            const now = new Date();
+            const timeStr = now.toLocaleString('th-TH', {
+                year: 'numeric',
+                month: 'long',
+                day: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit'
+            });
+            document.getElementById('updateTime').textContent = timeStr;
+            if (document.getElementById('mapUpdateTime')) {
+                document.getElementById('mapUpdateTime').textContent = timeStr;
+            }
+        }
+        
+        function getAQILevel(pm25) {
+            if (pm25 <= 15) return { class: 'excellent', text: 'ดีมาก', color: '#4CAF50' };
+            if (pm25 <= 25) return { class: 'good', text: 'ดี', color: '#8BC34A' };
+            if (pm25 <= 37.5) return { class: 'moderate', text: 'ปานกลาง', color: '#FFC107' };
+            if (pm25 <= 75) return { class: 'unhealthy', text: 'เริ่มมีผลกระทบต่อสุขภาพ', color: '#FF9800' };
+            return { class: 'dangerous', text: 'มีผลกระทบต่อสุขภาพ', color: '#F44336' };
+        }
+        
+        function getRegionName(region) {
+
+    if ([1,2,3].includes(region)) return 'ภาคเหนือ';
+
+    if ([4,5,6].includes(region)) return 'ภาคกลาง';
+
+    if ([7,8,9,10].includes(region)) return 'ภาคอีสาน';
+
+    if ([11,12].includes(region)) return 'ภาคใต้';
+
+    if (region === 13) return 'กรุงเทพฯ และปริมณฑล';
+
+    return 'ไม่ระบุ';
+}
+        function updateDashboard() {
+            // Calculate statistics
+            const sortedData = [...provinceData].sort((a, b) => b.pm25 - a.pm25);
+            const avgPM = (provinceData.reduce((sum, p) => sum + p.pm25, 0) / provinceData.length).toFixed(1);
+            const maxData = sortedData[0];
+            const minData = sortedData[sortedData.length - 1];
+            const overStandard = provinceData.filter(p => p.pm25 > 37.5).length;
+            
+            // Count by category
+            const counts = {
+                excellent: provinceData.filter(p => p.pm25 <= 15).length,
+                good: provinceData.filter(p => p.pm25 > 15 && p.pm25 <= 25).length,
+                moderate: provinceData.filter(p => p.pm25 > 25 && p.pm25 <= 37.5).length,
+                unhealthy: provinceData.filter(p => p.pm25 > 37.5 && p.pm25 <= 75).length,
+                dangerous: provinceData.filter(p => p.pm25 > 75).length
+            };
+            
+            // Update stats
+            document.getElementById('avgPM').textContent = avgPM;
+            const avgLevel = getAQILevel(parseFloat(avgPM));
+            document.getElementById('avgDot').className = 'aqi-dot ' + avgLevel.class;
+            document.getElementById('avgStatus').textContent = avgLevel.text;
+            
+            document.getElementById('maxPM').textContent = maxData.pm25;
+            document.getElementById('maxProvince').textContent = maxData.name;
+            
+            document.getElementById('minPM').textContent = minData.pm25;
+            document.getElementById('minProvince').textContent = minData.name;
+            
+            document.getElementById('overStandard').textContent = overStandard;
+            
+            document.getElementById('countExcellent').textContent = counts.excellent;
+            document.getElementById('countGood').textContent = counts.good;
+            document.getElementById('countModerate').textContent = counts.moderate;
+            document.getElementById('countUnhealthy').textContent = counts.unhealthy;
+            document.getElementById('countDangerous').textContent = counts.dangerous;
+            
+            // Top 10 Worst
+            const topWorstHtml = sortedData.slice(0, 10).map((p, i) => {
+                const level = getAQILevel(p.pm25);
+                return `
+                    <div class="ranking-item">
+                        <span class="rank ${i < 3 ? 'top-3' : ''}">${i + 1}</span>
+                        <span class="province-name">${p.name}</span>
+                        <span class="pm-badge ${level.class}">${p.pm25}</span>
+                    </div>
+                `;
+            }).join('');
+            document.getElementById('topWorst').innerHTML = topWorstHtml;
+            
+            // Top 10 Best
+            const topBestHtml = sortedData.slice(-10).reverse().map((p, i) => {
+                const level = getAQILevel(p.pm25);
+                return `
+                    <div class="ranking-item">
+                        <span class="rank" style="background: rgba(76, 175, 80, 0.5)">${i + 1}</span>
+                        <span class="province-name">${p.name}</span>
+                        <span class="pm-badge ${level.class}">${p.pm25}</span>
+                    </div>
+                `;
+            }).join('');
+            document.getElementById('topBest').innerHTML = topBestHtml;
+            
+            // Province Table
+            const tableHtml = sortedData.map((p, i) => {
+                const level = getAQILevel(p.pm25);
+                return `
+                    <tr onclick="showProvinceDetail('${p.name}')">
+                        <td>${i + 1}</td>
+                        <td>${p.name}</td>
+                        <td><span class="pm-badge ${level.class}">${p.pm25}</span></td>
+                        <td>${level.text}</td>
+                        <td>เขต ${p.region}</td>
+                    </tr>
+                `;
+            }).join('');
+            document.getElementById('provinceTableBody').innerHTML = tableHtml;
+        }
+        
+        function showTab(tabName, element = null) {
+
+    // ซ่อนทุก tab
+    document.querySelectorAll('.tab-content').forEach(tab => {
+        tab.classList.remove('active');
+    });
+
+    // ปิด active ทุกปุ่ม
+    document.querySelectorAll('.nav-tab').forEach(btn => {
+        btn.classList.remove('active');
+    });
+
+    // เปิด tab
+    if (tabName === 'dashboard') {
+        document.getElementById('dashboard').classList.add('active');
+    }
+
+    if (tabName === 'map') {
+        document.getElementById('map-tab').classList.add('active');
+
+        setTimeout(() => {
+            initMap();
+
+            if (map) {
+                map.invalidateSize();
+            }
+        }, 100);
+    }
+
+    if (tabName === 'chart') {
+        document.getElementById('chart-tab').classList.add('active');
+
+        setTimeout(() => {
+            initCharts();
+        }, 100);
+    }
+
+    // เปิด active ปุ่ม
+    if (element) {
+        element.classList.add('active');
+    }
+}
+
+function initMap() {
+
+    // ถ้ามี map แล้วไม่ต้องสร้างใหม่
+    if (map) {
+        return;
+    }
+
+    // สร้างแผนที่
+    map = L.map('map').setView([13.736717, 100.523186], 6);
+
+    // โหลด Tile
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(map);
+
+    // สร้าง marker จังหวัด
+    provinceData.forEach(province => {
+
+        const coords = provinceCoords[province.name];
+
+        if (!coords) return;
+
+        const level = getAQILevel(province.pm25);
+
+        const marker = L.circleMarker(coords, {
+            radius: Math.max(8, province.pm25 / 8),
+            fillColor: level.color,
+            color: '#fff',
+            weight: 1,
+            opacity: 1,
+            fillOpacity: 0.8
+        }).addTo(map);
+
+        marker.bindPopup(`
+            <div style="color:#333;">
+                <h3>${province.name}</h3>
+                <p><strong>PM2.5:</strong> ${province.pm25} µg/m³</p>
+                <p><strong>สถานะ:</strong> ${level.text}</p>
+            </div>
+        `);
+
+        markers.push(marker);
+    });
+
+    // Legend
+    const legend = L.control({ position: 'bottomright' });
+
+    legend.onAdd = function () {
+
+        const div = L.DomUtil.create('div', 'map-legend');
+
+        div.innerHTML = `
+            <h4>ระดับคุณภาพอากาศ PM2.5</h4>
+
+            <div class="legend-item">
+                <div class="legend-color" style="background:#4CAF50;"></div>
+                <span>ดีมาก (0-15)</span>
+            </div>
+
+            <div class="legend-item">
+                <div class="legend-color" style="background:#8BC34A;"></div>
+                <span>ดี (16-25)</span>
+            </div>
+
+            <div class="legend-item">
+                <div class="legend-color" style="background:#FFC107;"></div>
+                <span>ปานกลาง (26-37)</span>
+            </div>
+
+            <div class="legend-item">
+                <div class="legend-color" style="background:#FF9800;"></div>
+                <span>เริ่มมีผลกระทบ (38-75)</span>
+            </div>
+
+            <div class="legend-item">
+                <div class="legend-color" style="background:#F44336;"></div>
+                <span>มีผลกระทบ (>75)</span>
+            </div>
+        `;
+
+        return div;
+    };
+
+    legend.addTo(map);
+
+    document.getElementById('mapUpdateTime').textContent =
+        document.getElementById('updateTime').textContent;
+}
+        
+        function initCharts() {
+            // Destroy existing charts
+            if (pieChart) pieChart.destroy();
+            if (barChart) barChart.destroy();
+            if (horizontalBarChart) horizontalBarChart.destroy();
+            if (lineChart) lineChart.destroy();
+            if (radarChart) radarChart.destroy();
+            
+            // Count by category
+            const counts = {
+                excellent: provinceData.filter(p => p.pm25 <= 15).length,
+                good: provinceData.filter(p => p.pm25 > 15 && p.pm25 <= 25).length,
+                moderate: provinceData.filter(p => p.pm25 > 25 && p.pm25 <= 37.5).length,
+                unhealthy: provinceData.filter(p => p.pm25 > 37.5 && p.pm25 <= 75).length,
+                dangerous: provinceData.filter(p => p.pm25 > 75).length
+            };
+            
+            // Pie Chart
+            pieChart = new Chart(document.getElementById('pieChart'), {
+                type: 'doughnut',
+                data: {
+                    labels: ['ดีมาก (0-15)', 'ดี (16-25)', 'ปานกลาง (26-37)', 'เริ่มมีผลกระทบ (38-75)', 'มีผลกระทบ (>75)'],
+                    datasets: [{
+                        data: [counts.excellent, counts.good, counts.moderate, counts.unhealthy, counts.dangerous],
+                        backgroundColor: ['#4CAF50', '#8BC34A', '#FFC107', '#FF9800', '#F44336'],
+                        borderWidth: 0
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: { color: '#fff' }
+                        }
+                    }
+                }
+            });
+            
+            // Bar Chart - By Region
+        const regionData = {};
+
+provinceData.forEach(p => {
+
+    const regionName = getRegionName(p.region);
+
+    if (!regionData[regionName]) {
+        regionData[regionName] = [];
+    }
+
+    regionData[regionName].push(p.pm25);
+});
+
+const regionAverage = {};
+
+Object.keys(regionData).forEach(region => {
+
+    const values = regionData[region];
+
+    regionAverage[region] =
+        (values.reduce((a, b) => a + b, 0) / values.length).toFixed(1);
+});
+            
+            barChart = new Chart(document.getElementById('barChart'), {
+                type: 'bar',
+                data: {
+                    labels: Object.keys(regionAverage),
+                    datasets: [{
+                        label: 'ค่าเฉลี่ย PM2.5 (µg/m³)',
+                        data: Object.values(regionAverage),
+                        backgroundColor: Object.values(regionAverage).map(v => {
+                            if (v <= 15) return '#4CAF50';
+                            if (v <= 25) return '#8BC34A';
+                            if (v <= 37.5) return '#FFC107';
+                            if (v <= 75) return '#FF9800';
+                            return '#F44336';
+                        }),
+                        borderRadius: 5
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        legend: { display: false }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            grid: { color: 'rgba(255,255,255,0.1)' },
+                            ticks: { color: '#fff' }
+                        },
+                        x: {
+                            grid: { display: false },
+                            ticks: { color: '#fff' }
+                        }
+                    }
+                }
+            });
+            
+            // Horizontal Bar Chart - Top 20
+            const top20 = [...provinceData].sort((a, b) => b.pm25 - a.pm25).slice(0, 20);
+            
+            horizontalBarChart = new Chart(document.getElementById('horizontalBarChart'), {
+                type: 'bar',
+                data: {
+                    labels: top20.map(p => p.name),
+                    datasets: [{
+                        label: 'PM2.5 (µg/m³)',
+                        data: top20.map(p => p.pm25),
+                        backgroundColor: top20.map(p => {
+                            const level = getAQILevel(p.pm25);
+                            return level.color;
+                        }),
+                        borderRadius: 5
+                    }]
+                },
+                options: {
+                    indexAxis: 'y',
+                    responsive: true,
+                    plugins: {
+                        legend: { display: false }
+                    },
+                    scales: {
+                        x: {
+                            beginAtZero: true,
+                            grid: { color: 'rgba(255,255,255,0.1)' },
+                            ticks: { color: '#fff' }
+                        },
+                        y: {
+                            grid: { display: false },
+                            ticks: { color: '#fff' }
+                        }
+                    }
+                }
+            });
+            // =========================
+// LINE CHART
+// =========================
+
+const sortedLine = [...provinceData]
+    .sort((a, b) => b.pm25 - a.pm25)
+    .slice(0, 15);
+
+lineChart = new Chart(document.getElementById('lineChart'), {
+    type: 'line',
+    data: {
+        labels: sortedLine.map(p => p.name),
+        datasets: [{
+            label: 'PM2.5 (µg/m³)',
+            data: sortedLine.map(p => p.pm25),
+            borderColor: '#4FC3F7',
+            backgroundColor: 'rgba(79,195,247,0.2)',
+            tension: 0.4,
+            fill: true,
+            pointRadius: 5,
+            pointBackgroundColor: '#fff'
+        }]
+    },
+    options: {
+        responsive: true,
+        plugins: {
+            legend: {
+                labels: {
+                    color: '#fff'
+                }
+            }
+        },
+        scales: {
+            y: {
+                beginAtZero: true,
+                ticks: {
+                    color: '#fff'
+                },
+                grid: {
+                    color: 'rgba(255,255,255,0.1)'
+                }
+            },
+            x: {
+                ticks: {
+                    color: '#fff'
+                },
+                grid: {
+                    display: false
+                }
+            }
+        }
+    }
+});
+
+// =========================
+// RADAR CHART
+// =========================
+
+radarChart = new Chart(document.getElementById('radarChart'), {
+    type: 'radar',
+    data: {
+        labels: Object.keys(regionAverage),
+        datasets: [{
+            label: 'ค่าเฉลี่ย PM2.5',
+            data: Object.values(regionAverage),
+            borderColor: '#FF9800',
+            backgroundColor: 'rgba(255,152,0,0.2)',
+            pointBackgroundColor: '#FF9800',
+            pointBorderColor: '#fff',
+            pointHoverBackgroundColor: '#fff',
+            pointHoverBorderColor: '#FF9800'
+        }]
+    },
+    options: {
+        responsive: true,
+        plugins: {
+            legend: {
+                labels: {
+                    color: '#fff'
+                }
+            }
+        },
+        scales: {
+            r: {
+                angleLines: {
+                    color: 'rgba(255,255,255,0.2)'
+                },
+                grid: {
+                    color: 'rgba(255,255,255,0.2)'
+                },
+                pointLabels: {
+                    color: '#fff'
+                },
+                ticks: {
+                    color: '#fff',
+                    backdropColor: 'transparent'
+                }
+            }
+        }
+    }
+});
+        }
+        
+        function handleSearch(event) {
+            if (event.key === 'Enter') {
+                searchProvince();
+            }
+        }
+        
+        function searchProvince() {
+            const query = document.getElementById('searchInput').value.trim();
+            if (!query) return;
+            
+            const province = provinceData.find(p => 
+                p.name.includes(query) || 
+                p.name.toLowerCase().includes(query.toLowerCase())
+            );
+            
+            if (province) {
+                showProvinceDetail(province.name);
+            } else {
+                alert('ไม่พบจังหวัดที่ค้นหา');
+            }
+        }
+        
+        function showProvinceDetail(provinceName) {
+            const province = provinceData.find(p => p.name === provinceName);
+            if (!province) return;
+            
+            const level = getAQILevel(province.pm25);
+            const rank = [...provinceData].sort((a, b) => b.pm25 - a.pm25).findIndex(p => p.name === provinceName) + 1;
+            
+            // Hide all tabs
+            document.querySelectorAll('.tab-content').forEach(tab => {
+                tab.classList.remove('active');
+            });
+            document.querySelectorAll('.nav-tab').forEach(btn => {
+                btn.classList.remove('active');
+            });
+            
+            // Show search result
+            document.getElementById('searchResult').classList.add('active');
+            document.getElementById('searchResult').innerHTML = `
+                <div class="search-result">
+                    <h2>📍 ${province.name}</h2>
+                    <p style="color: rgba(255,255,255,0.7);">เขตสุขภาพที่ ${province.region} | อันดับที่ ${rank} จาก 76 จังหวัด</p>
+                    <div class="big-value" style="color: ${level.color};">${province.pm25}</div>
+                    <div style="font-size: 1.2rem; color: rgba(255,255,255,0.7);">µg/m³</div>
+                    <div class="status" style="background: ${level.color}30; color: ${level.color};">
+                        ${level.text}
+                    </div>
+                    
+                    <div class="health-advice">
+                        <h4>💡 คำแนะนำสำหรับสุขภาพ</h4>
+                        ${getHealthAdvice(province.pm25)}
+                    </div>
+                    
+                    <button class="nav-tab" style="margin-top: 2rem;" onclick="showTab('dashboard'); document.querySelector('.nav-tab').click();">
+                        ← กลับสู่ Dashboard
+                    </button>
+                </div>
+            `;
+        }
+        
+        function getHealthAdvice(pm25) {
+            if (pm25 <= 15) {
+                return `
+                    <ul>
+                        <li>คุณภาพอากาศดีมาก สามารถทำกิจกรรมกลางแจ้งได้ตามปกติ</li>
+                        <li>เหมาะสำหรับการออกกำลังกายกลางแจ้ง</li>
+                        <li>ไม่จำเป็นต้องสวมหน้ากากอนามัย</li>
+                    </ul>
+                `;
+            } else if (pm25 <= 25) {
+                return `
+                    <ul>
+                        <li>คุณภาพอากาศดี สามารถทำกิจกรรมกลางแจ้งได้ตามปกติ</li>
+                        <li>ผู้ที่มีโรคประจำตัวควรเฝ้าระวังอาการ</li>
+                        <li>ไม่จำเป็นต้องสวมหน้ากากอนามัย</li>
+                    </ul>
+                `;
+            } else if (pm25 <= 37.5) {
+                return `
+                    <ul>
+                        <li>คุณภาพอากาศปานกลาง ควรลดกิจกรรมกลางแจ้งที่ใช้แรงมาก</li>
+                        <li>ผู้ที่มีโรคประจำตัวทางเดินหายใจและหัวใจควรระวัง</li>
+                        <li>พิจารณาสวมหน้ากากอนามัยเมื่อออกนอกอาคาร</li>
+                    </ul>
+                `;
+            } else if (pm25 <= 75) {
+                return `
+                    <ul>
+                        <li>⚠️ เริ่มมีผลกระทบต่อสุขภาพ ควรลดกิจกรรมกลางแจ้ง</li>
+                        <li>ควรสวมหน้ากาก N95 เมื่อออกนอกอาคาร</li>
+                        <li>ผู้สูงอายุ เด็ก และผู้มีโรคประจำตัว ควรอยู่ในอาคาร</li>
+                        <li>ปิดหน้าต่างและใช้เครื่องฟอกอากาศ</li>
+                    </ul>
+                `;
+            } else {
+                return `
+                    <ul>
+                        <li>🚨 มีผลกระทบต่อสุขภาพ หลีกเลี่ยงกิจกรรมกลางแจ้ง</li>
+                        <li>ต้องสวมหน้ากาก N95 ทุกครั้งที่ออกนอกอาคาร</li>
+                        <li>ทุกคนควรอยู่ในอาคารที่มีการกรองอากาศ</li>
+                        <li>ปิดหน้าต่างและประตูให้สนิท</li>
+                        <li>หากมีอาการผิดปกติ ควรพบแพทย์ทันที</li>
+                    </ul>
+                `;
+            }
+        }
+    </script>
+</body>
+</html>
